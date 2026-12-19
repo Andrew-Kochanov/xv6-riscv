@@ -131,9 +131,11 @@ sys_ps_listinfo(void)
   struct proc *me = myproc();
 
   for (struct proc *p = proc; p < &proc[NPROC]; p++) {
+    acquire(&wait_lock);
     acquire(&p->lock);
     if (p->state == UNUSED || p->state == USED) {
       release(&p->lock);
+      release(&wait_lock);
       continue;
     }
 
@@ -141,9 +143,20 @@ sys_ps_listinfo(void)
     pi.pid   = p->pid;
     safestrcpy(pi.name, p->name, sizeof(pi.name));
     pi.state = p->state;
-    pi.ppid  = p->parent ? p->parent->pid : 0;
+
+    struct proc *q = p->parent;
 
     release(&p->lock);
+
+    if (q) {
+      acquire(&q->lock);
+      pi.ppid = q->pid;
+      release(&q->lock);
+    } else {
+      pi.ppid = 0;
+    }
+
+    release(&wait_lock);
 
     count++;
 
