@@ -110,3 +110,51 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+extern struct proc proc[NPROC];
+extern struct spinlock wait_lock;
+
+uint64
+sys_ps_listinfo(void)
+{
+  struct procinfo *plist;
+  int lim;
+  int count = 0;
+  int written = 0;
+
+  argaddr(0, (uint64*)&plist);
+  argint(1, &lim);
+
+  if (plist == 0 || lim < 0)
+    return -1;
+
+  struct proc *me = myproc();
+
+  for (struct proc *p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if (p->state == UNUSED || p->state == USED) {
+      release(&p->lock);
+      continue;
+    }
+
+    struct procinfo pi;
+    pi.pid   = p->pid;
+    safestrcpy(pi.name, p->name, sizeof(pi.name));
+    pi.state = p->state;
+    pi.ppid  = p->parent ? p->parent->pid : 0;
+
+    release(&p->lock);
+
+    count++;
+
+    if (written < lim) {
+      uint64 dst = (uint64)plist + (uint64)written * sizeof(struct procinfo);
+      if (copyout(me->pagetable, me->sz, dst,
+                  (char*)&pi, sizeof(pi)) < 0)
+        return -1;
+      written++;
+    }
+  }
+
+  return (count > lim) ? count : written;
+}
