@@ -9,6 +9,6 @@ int
 main(void)
 {
   if (fork() > 0)
-    pause(5); // Let child exit before parent.
+    pause(100); // Let child exit before parent.
   exit(0);
 }
